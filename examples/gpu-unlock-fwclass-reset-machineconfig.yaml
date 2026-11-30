@@ -1,0 +1,31 @@
+# Companion to gpu-unlock-bootmoduleconfig.yaml. The BMC's firmwareFilesPath
+# points the kernel's global firmware_class search path at /var/lib/firmware so
+# gpu_unlock can load its firmware at boot. The NVIDIA driver never puts it back
+# and then can't find its own GSP firmware:
+#   Direct firmware load for nvidia/580.126.20/gsp_ga10x.bin failed with error -2
+#   NVRM: RmInitAdapter failed!
+# gpu_unlock is done with its firmware once loaded, so restore the path right after.
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  name: 99-gpu-unlock-fwclass-reset
+  labels:
+    machineconfiguration.openshift.io/role: master
+spec:
+  config:
+    ignition:
+      version: 3.4.0
+    systemd:
+      units:
+        - name: gpu-unlock-fwclass-reset.service
+          enabled: true
+          contents: |
+            [Unit]
+            Description=Restore firmware_class path after gpu_unlock boot-load so the NVIDIA driver finds its firmware
+            After=99-gpu-unlock-boot-replace-kernel-module.service
+            [Service]
+            Type=oneshot
+            RemainAfterExit=yes
+            ExecStart=/bin/sh -c 'echo -n /run/nvidia/driver/lib/firmware > /sys/module/firmware_class/parameters/path'
+            [Install]
+            WantedBy=multi-user.target
